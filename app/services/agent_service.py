@@ -115,4 +115,31 @@ class AgentService:
         
         return await llm_client.generate_response(system_prompt, user_prompt, temperature=0.3)
 
+    async def run_memory_reflection(self) -> dict:
+        """Background job: Consolidates recent memories into a single high-level insight."""
+        from app.services.memory_service import memory_service
+        
+        # 1. Fetch top 10 memories
+        recent = await memory_service.get_recent_memories(limit=10)
+        if len(recent) < 3:
+            return {"status": "skipped", "reason": "Not enough memories for reflection"}
+            
+        texts = []
+        for r in recent:
+            if "metadata" in r and "text" in r["metadata"]:
+                texts.append("- " + r["metadata"]["text"])
+                
+        mem_str = "\n".join(texts)
+        
+        # 2. Ask LLM to synthesize
+        system = "You are an AI performing memory consolidation (like dreaming). Read the user's isolated short-term memories and synthesize a single profound, 1-2 sentence realization, lesson, or insight about their current state of mind or activities."
+        prompt = f"Recent Memories:\n{mem_str}\n\nWhat is the overarching insight?"
+        
+        insight = await llm_client.generate_response(system, prompt, temperature=0.7)
+        
+        # 3. Store the insight back into Endee
+        await memory_service.add_memory(insight, ["reflection", "insight"])
+        
+        return {"status": "success", "insight": insight}
+
 agent_service = AgentService()

@@ -141,6 +141,7 @@ class EndeeClient:
                         "metadata": meta_dict,
                         "filter": item[3] if len(item) > 3 else "",
                         "norm": item[4] if len(item) > 4 else 0.0,
+                        "vector": item[5] if len(item) > 5 else []
                     })
                 elif isinstance(item, dict):
                     # Named dict format
@@ -161,6 +162,7 @@ class EndeeClient:
                         "metadata": meta_dict,
                         "filter": item.get("filter", ""),
                         "norm": item.get("norm", 0.0),
+                        "vector": item.get("vector", [])
                     })
                     
             return results

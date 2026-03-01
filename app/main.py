@@ -6,8 +6,11 @@ from app.services.memory_service import memory_service
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Startup: Ensure Endee index exists
-    await memory_service.initialize_index()
+    # Startup: index init is now lazy per-user, so just log
+    try:
+        await memory_service.initialize_index()
+    except Exception as e:
+        print(f"[STARTUP] Index pre-init skipped: {e}")
     yield
     # Shutdown
     pass

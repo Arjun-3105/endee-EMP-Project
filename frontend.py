@@ -1,6 +1,8 @@
 import streamlit as st
 import httpx
 import json
+import pandas as pd
+import plotly.express as px
 
 API_BASE = "http://localhost:8000/api"
 
@@ -66,16 +68,39 @@ st.caption("Powered by Endee Vector DB • OpenRouter LLM • Episodic RAG")
 
 # --- Sidebar ---
 with st.sidebar:
+    st.markdown("### 👤 User Identity")
+    username = st.text_input("Username", value="arjun", placeholder="Enter your username", key="username_input")
+    st.caption(f"Endee index: `emp_{username.lower().replace(' ', '_')}`")
+    st.divider()
+    
     st.markdown("### Add Memory")
+    
+    upload_img = st.file_uploader("Upload Image (Optional)", type=["jpg", "jpeg", "png", "webp"])
+    if upload_img:
+        if st.button("🖼️ Save Visual Memory", use_container_width=True, type="primary"):
+            with st.spinner("Analyzing image via OpenRouter & storing..."):
+                try:
+                    files = {"file": (upload_img.name, upload_img.getvalue(), upload_img.type)}
+                    resp = httpx.post(f"{API_BASE}/memory/image", files=files, headers={"X-User-Id": username}, timeout=60.0)
+                    if resp.status_code == 200:
+                        data = resp.json()
+                        st.success(f"Visual Memory Stored! ID: `{data['id'][:8]}...`")
+                        st.session_state.upload_img = None
+                    else:
+                        st.error(f"Error: {resp.text[:200]}")
+                except Exception as e:
+                    st.error(f"Connection error: {e}")
+                    
+    st.markdown("---")
     mem_text = st.text_area("Memory text", placeholder="What happened today?", height=100)
     mem_tags = st.text_input("Tags (comma-separated)", placeholder="tech, personal")
     
-    if st.button("💾 Save Memory", use_container_width=True, type="primary"):
+    if st.button("💾 Save Text Memory", use_container_width=True, type="primary"):
         if mem_text.strip():
             tags = [t.strip() for t in mem_tags.split(",") if t.strip()] if mem_tags else []
             with st.spinner("Embedding & storing in Endee..."):
                 try:
-                    resp = httpx.post(f"{API_BASE}/memory/add", json={"text": mem_text, "tags": tags}, timeout=30.0)
+                    resp = httpx.post(f"{API_BASE}/memory/add", json={"text": mem_text, "tags": tags}, headers={"X-User-Id": username}, timeout=30.0)
                     if resp.status_code == 200:
                         data = resp.json()
                         st.success(f"Stored! ID: `{data['id'][:8]}...`")
@@ -87,11 +112,28 @@ with st.sidebar:
             st.warning("Enter some text first.")
     
     st.divider()
+    st.markdown("### 🌙 Memory Reflection")
+    st.write("Synthesize your short-term memories into profound insights.")
+    if st.button("Run Reflection Cycle", use_container_width=True):
+        with st.spinner("Initiating background reflection..."):
+            try:
+                resp = httpx.post(f"{API_BASE}/memory/reflect", headers={"X-User-Id": username}, timeout=10.0)
+                if resp.status_code == 200:
+                    st.success("Reflection running in the background! Check your memories later to see the new `insight`.")
+                else:
+                    st.error(f"Error {resp.status_code}: {resp.text[:200]}")
+            except Exception as e:
+                st.error(f"Connection error: {e}")
+                
+    st.divider()
     st.markdown("### Settings")
     intent = st.selectbox("Query Intent", ["auto", "recall", "summarize", "recommend"])
 
+# Store headers for use in tabs
+USER_HEADERS = {"X-User-Id": username}
+
 # --- Main Area ---
-tab1, tab2 = st.tabs(["🤖 Agent Query", "🔍 Raw Search"])
+tab1, tab2, tab3, tab4 = st.tabs(["🤖 Agent Query", "🔍 Raw Search", "🧭 Memory Map", "🗺️ Memory Wander"])
 
 with tab1:
     query = st.text_input("Ask your memory agent", placeholder="What did I work on recently?", key="agent_q")
@@ -104,7 +146,7 @@ with tab1:
                 
             with st.spinner("Searching Endee → Grouping episodes → Generating response..."):
                 try:
-                    resp = httpx.post(f"{API_BASE}/agent/ask", json=payload, timeout=60.0)
+                    resp = httpx.post(f"{API_BASE}/agent/ask", json=payload, headers=USER_HEADERS, timeout=60.0)
                     if resp.status_code == 200:
                         data = resp.json()
                         
@@ -142,7 +184,7 @@ with tab2:
                 
             with st.spinner("Querying Endee with metadata filters + time-decay re-ranking..."):
                 try:
-                    resp = httpx.post(f"{API_BASE}/memory/query", json=payload, timeout=30.0)
+                    resp = httpx.post(f"{API_BASE}/memory/query", json=payload, headers=USER_HEADERS, timeout=30.0)
                     if resp.status_code == 200:
                         results = resp.json()
                         if results:
@@ -167,3 +209,115 @@ with tab2:
                         st.error(f"Error {resp.status_code}: {resp.text[:300]}")
                 except Exception as e:
                     st.error(f"Connection error: {e}")
+
+with tab3:
+    st.markdown("### 🧭 Memory Map")
+    st.write("An interactive 2D projection of your semantic memory space. Memories that are close together are semantically similar.")
+    
+    if st.button("Generate Memory Map", key="graph_btn"):
+        with st.spinner("Fetching memories & computing PCA (this may take a minute)..."):
+            try:
+                resp = httpx.get(f"{API_BASE}/memory/all", headers=USER_HEADERS, timeout=120.0)
+                if resp.status_code == 200:
+                    results = resp.json()
+                    if len(results) < 3:
+                        st.warning("Not enough memories to generate a map. Add at least 3 distinct memories!")
+                    else:
+                        plot_data = []
+                        for r in results:
+                            meta = r.get("metadata", {})
+                            text = meta.get("text", "")
+                            cut_text = text[:80] + "..." if len(text) > 80 else text
+                            tags_list = meta.get("tags", [])
+                            primary_tag = tags_list[0] if tags_list else "untagged"
+                            all_tags = ", ".join(tags_list) if tags_list else "untagged"
+                            sim = r.get("similarity", 0.5)
+                            
+                            plot_data.append({
+                                "text": cut_text,
+                                "category": primary_tag,
+                                "tags": all_tags,
+                                "x": r.get("x", 0.0),
+                                "y": r.get("y", 0.0),
+                                "size": 12 + sim * 8,
+                            })
+                            
+                        df = pd.DataFrame(plot_data)
+                        
+                        fig = px.scatter(
+                            df, x='x', y='y',
+                            color='category',
+                            size='size',
+                            hover_name='text',
+                            hover_data={'x': False, 'y': False, 'size': False, 'tags': True, 'category': False},
+                            title="Memory Vector Space (PCA 2D)",
+                            template="plotly_dark",
+                            color_discrete_sequence=px.colors.qualitative.Set2
+                        )
+                        
+                        fig.update_layout(
+                            margin=dict(l=20, r=20, b=20, t=50),
+                            xaxis=dict(showgrid=False, zeroline=False, showticklabels=False, title=""),
+                            yaxis=dict(showgrid=False, zeroline=False, showticklabels=False, title=""),
+                            plot_bgcolor="rgba(0,0,0,0)",
+                            paper_bgcolor="rgba(0,0,0,0)",
+                            legend=dict(
+                                title="Category",
+                                bgcolor="rgba(30,30,50,0.7)",
+                                bordercolor="#4f8cff",
+                                borderwidth=1
+                            ),
+                            height=550,
+                        )
+                        
+                        fig.update_traces(
+                            marker=dict(line=dict(width=1, color='rgba(255,255,255,0.3)')),
+                            textposition='top center'
+                        )
+                        
+                        st.plotly_chart(fig, use_container_width=True)
+                        st.caption(f"Showing {len(results)} memories • Colored by primary tag • Hover for details")
+                else:
+                    st.error(f"Error {resp.status_code}: {resp.text[:300]}")
+            except Exception as e:
+                st.error(f"Connection error: {e}")
+
+with tab4:
+    st.markdown("### 🗺️ Memory Wander")
+    st.write("Pick a random thought from the database and explore its absolute closest and farthest cognitive neighbors.")
+    
+    if st.button("Surprise Me", type="primary", key="wander_btn"):
+        with st.spinner("Wandering the vector space..."):
+            try:
+                resp = httpx.get(f"{API_BASE}/memory/wander", headers=USER_HEADERS, timeout=30.0)
+                if resp.status_code == 200:
+                    data = resp.json()
+                    anchor = data.get("anchor")
+                    if not anchor:
+                        st.warning("Not enough memories yet to wander.")
+                    else:
+                        st.markdown("#### 🎯 Anchor Memory")
+                        a_meta = anchor.get("metadata", {})
+                        a_tags = "".join([f'<span class="tag-badge">{t}</span>' for t in a_meta.get("tags", [])])
+                        st.markdown(f'<div class="memory-card" style="border-color:#a855f7">{a_meta.get("text", "")}<br><br>{a_tags}</div>', unsafe_allow_html=True)
+                        
+                        col1, col2 = st.columns(2)
+                        with col1:
+                            st.markdown("#### 🟢 Closest Neighbors")
+                            for c in data.get("closest", []):
+                                c_meta = c.get("metadata", {})
+                                c_sem = c.get("similarity", 0)
+                                c_tags = "".join([f'<span class="tag-badge">{t}</span>' for t in c_meta.get("tags", [])])
+                                st.markdown(f'<div class="memory-card">{c_meta.get("text", "")}<br><br><span class="score-badge">sim: {c_sem:.4f}</span> {c_tags}</div>', unsafe_allow_html=True)
+                                
+                        with col2:
+                            st.markdown("#### 🔴 Farthest Neighbors")
+                            for f in data.get("farthest", []):
+                                f_meta = f.get("metadata", {})
+                                f_sem = f.get("similarity", 0)
+                                f_tags = "".join([f'<span class="tag-badge">{t}</span>' for t in f_meta.get("tags", [])])
+                                st.markdown(f'<div class="memory-card">{f_meta.get("text", "")}<br><br><span class="score-badge">sim: {f_sem:.4f}</span> {f_tags}</div>', unsafe_allow_html=True)
+                else:
+                    st.error(f"Error {resp.status_code}: {resp.text[:300]}")
+            except Exception as e:
+                st.error(f"Connection error: {e}")
