@@ -1,0 +1,20 @@
+Status: 200
+Content-Type: application/msgpack
+Raw type: <class 'list'>
+Top-level list length: 2
+
+Item 0: type=<class 'list'>
+  Field 0: type=<class 'float'>, value=0.4685477614402771
+  Field 1: type=<class 'bytes'>, len=36, preview=b'5ad024a7-4793-4ac8-9d9d-5f6f857d0a60'
+  Field 2: type=<class 'bytes'>, len=0, preview=b''
+  Field 3: type=<class 'bytes'>, len=0, preview=b''
+  Field 4: type=<class 'float'>, value=-2.3568631786756497e-18
+  Field 5: type=<class 'list'>, value=[]
+
+Item 1: type=<class 'list'>
+  Field 0: type=<class 'float'>, value=0.4685477614402771
+  Field 1: type=<class 'bytes'>, len=36, preview=b'e9d6e861-0f3e-4b15-9fdc-1cdcfd1feea2'
+  Field 2: type=<class 'bytes'>, len=0, preview=b''
+  Field 3: type=<class 'bytes'>, len=0, preview=b''
+  Field 4: type=<class 'float'>, value=-2.3568631786756497e-18
+  Field 5: type=<class 'list'>, value=[]

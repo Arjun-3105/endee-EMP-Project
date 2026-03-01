@@ -1,0 +1,30 @@
+INDEX INFO: {
+  "lib_token": "3a5f08c7d9e1b2a43a5f08c7d9e1b2a4",
+  "M": 16,
+  "precision": "int16d",
+  "checksum": -1,
+  "space_type": "cosine",
+  "sparse_dim": 0,
+  "ef_con": 128,
+  "dimension": 2048,
+  "total_elements": 35
+}
+EMBEDDING DIM: 2048
+RAW SEARCH RESULTS COUNT: 3
+  Result 0: id=5ad024a7-479, sim=0.4685
+    metadata={}
+  Result 1: id=b8e85bfd-e17, sim=0.4685
+    metadata={}
+  Result 2: id=9f8ea7e0-b2b, sim=0.4685
+    metadata={}
+
+SERVICE SEARCH RESULTS COUNT: 3
+  Result 0: id=6fa2f464-e50, sem=0.4685, final=0.4685
+    text=We decided to use OpenRouter for the LLM grounding because we need a good free model.
+    tags=['tech', 'llm']
+  Result 1: id=b8e85bfd-e17, sem=0.4685, final=0.0000
+    text=MISSING
+    tags=MISSING
+  Result 2: id=5ad024a7-479, sem=0.4685, final=0.0000
+    text=MISSING
+    tags=MISSING
