@@ -1,5 +1,0 @@
-MEMORY_QUERY status=200
-MEMORY_QUERY body=[{"similarity":0.6506274342536926,"id":"9f8ea7e0-b2bf-4358-a941-fa774e0d4c18","metadata":{},"filter":"","norm":-2.3568631786756497e-18,"_semantic_score":0.6506274342536926,"_final_score":0.0},{"similarity":0.6506274342536926,"id":"5ad024a7-4793-4ac8-9d9d-5f6f857d0a60","metadata":{},"filter":"","norm":-2.3568631786756497e-18,"_semantic_score":0.6506274342536926,"_final_score":0.0},{"similarity":0.6506274342536926,"id":"e9d6e861-0f3e-4b15-9fdc-1cdcfd1feea2","metadata":{},"filter":"","norm":-2.3568
-
-AGENT_ASK status=500
-AGENT_ASK body={"detail":"Client error '429 Too Many Requests' for url 'https://openrouter.ai/api/v1/chat/completions'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/429"}
