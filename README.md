@@ -2,6 +2,63 @@
 
 The **Episodic Memory Platform (EMP)** is a production-style AI backend designed to model user knowledge as time-stamped semantic memory events. It leverages the high-performance **Endee** vector database for metadata-aware semantic search, time-aware re-ranking, and episodic Retrieval-Augmented Generation (RAG).
 
+## RAGxthon 2026 Submission
+
+This project is submitted for the **RAGxthon 2026 Hackathon**.
+
+### System Architecture Diagram
+
+```mermaid
+flowchart TD
+    %% User Inputs
+    UserQuery[/"👤 User Query"/] --> Router{"Agent Intent Classification\n(Recall / Summarize / Recommend)"}
+    
+    %% Ingestion Flow
+    MemInput[/"📝/🖼️ Memory Input\n(Text or Image)"/] --> VisionLLM["Vision LLM\n(Gemini Flash)"]
+    MemInput -.-> |If Image| VisionLLM
+    MemInput -.-> |If Text| Embeddings1
+    VisionLLM --> |Descriptive Text| Embeddings1
+    
+    %% Embedding
+    Router --> Embeddings2["🧮 Embeddings Model\n(Llama 3 Nemotron)"]
+    Embeddings1["🧮 Embeddings Model\n(Llama 3 Nemotron)"] --> VDB[("🗄️ Endee Vector Database\n(Custom C++ / SIMD)")]
+    
+    %% Retrieval Pipeline
+    Embeddings2 --> Filter[("RoaringBitmap\nMetadata Filters")]
+    Filter -. "(tags, etc)" .-> VDB
+    VDB --> |"HNSW Semantic Search"| TopK["Raw Top-K Retrieval"]
+    
+    TopK --> TimeDecay["⏳ Time-Decay Re-ranking\n(Exponential Decay Formula)"]
+    TimeDecay --> EpisodicGroup["📅 Episodic Grouping\n(Temporal Clustering)"]
+    
+    %% Generation
+    EpisodicGroup --> LLM["🧠 LLM Controller\n(Gemma 3)"]
+    LLM --> Response[/"💬 Grounded Response"/]
+    
+    %% Async Processes
+    VDB -.-> Reflection["🌙 Memory Reflection\n(Background Consolidation)"]
+    Reflection -.-> |"Synthesized Insights"| VDB
+```
+
+### The RAG Pipeline
+
+Our implementation extends standard RAG by adding temporal context, intent routing, and cognitive consolidation to solve the "context fragmentation" problem in typical LLM systems:
+
+1. **Data Source (Episodic Memories):** Memories (text or images converted to text via Vision LLMs) are ingested as discrete events with timestamps and categorical metadata tags.
+2. **Embeddings:** Text is vectorized using `nvidia/llama-nemotron-embed` via OpenRouter.
+3. **Vector Database:** We use **[Endee](https://endee.io)**, a highly optimized, SIMD-accelerated open-source C++ vector database. It executes Pre-Filtering via RoaringBitmaps before HNSW graph traversal, making it incredibly fast for our metadata-heavy queries.
+4. **Retrieval (3-Stage Process):**
+   * **Semantic Search:** Fast, hardware-accelerated Top-K retrieval in Endee.
+   * **Time-Decay Re-ranking:** Re-weights semantic similarity scores using an exponential decay function (`e^(-λ·days_old)`), surfacing relevant *and* recent memories.
+   * **Episodic Grouping:** Clusters adjacent memories into chronological "Episodes" to maintain narrative flow.
+5. **LLM Generation:** The grouped episodes form a strict grounding prompt for `google/gemma-3-27b-it`, ensuring hallucination-free output.
+
+### Dataset
+
+Unlike static corpora (like PDFs or Wikipedia dumps), EMP relies on a **dynamically growing dataset of user-generated events**. 
+
+A curated dataset representing 30 days of simulated user memories (tech notes, personal updates, reflections) is included in the project. Reviewers can instantly load this dataset using our seed script to demonstrate the platform's time-awareness and analytical capabilities without needing to manually generate an entire history.
+
 ## Problem Statement
 
 Modern LLM applications often struggle with "context fragmentation" or simply lack a coherent, time-aware memory of past user interactions. Generic "chat with your data" systems rely on naive semantic similarity (e.g., top-K cosine distance), which completely ignores:
@@ -43,30 +100,37 @@ The system uses a clean, modular Python backend:
 ## Setup Instructions
 
 ### 1. Requirements
-Ensure you have Python 3.10+ installed and the **Endee Vector Database** running locally on port `8080`.
+Ensure you have Docker and Docker Compose installed.
 
 ### 2. Environment Variables
-Create a `.env` file in the root directory:
+Create a `.env` file in the root directory and add your OpenRouter API key:
 ```bash
-ENDEE_HOST=http://localhost:8080
-ENDEE_AUTH_TOKEN=
 OPENROUTER_API_KEY=your_openrouter_api_key_here
 ```
 
-### 3. Installation
-```bash
-python -m venv venv
-# Windows: venv\Scripts\activate
-# Mac/Linux: source venv/bin/activate
+### 3. Quick Start (Hackathon Evaluators)
+You can run the entire Episodic Memory Platform (Endee Vector DB + FastAPI Backend + Streamlit UI) with a single command:
 
-pip install fastapi uvicorn httpx pydantic pydantic-settings
+```bash
+docker compose up --build
 ```
 
-### 4. Running the Server
+The services will be available at:
+- **Frontend UI:** `http://localhost:8501`
+- **Backend API:** `http://localhost:8000`
+- **Endee VDB:** `http://localhost:8080` (Internal)
+
+### 4. Seeding the Database
+To see the system in action with a realistic, 30-day timeline of episodic memories, run the seed script:
+
 ```bash
-uvicorn app.main:app --reload
+# If running locally (not in docker):
+python scripts/seed_data.py
+
+# If running via Docker Compose:
+docker compose exec emp-backend python scripts/seed_data.py
 ```
-The API will be available at `http://localhost:8000`.
+After seeding, refresh the frontend UI to interact with the Memory Map and Agent features.
 
 ## Example Usage
 

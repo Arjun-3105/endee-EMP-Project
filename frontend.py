@@ -144,28 +144,38 @@ with tab1:
             if intent != "auto":
                 payload["intent"] = intent
                 
-            with st.spinner("Searching Endee → Grouping episodes → Generating response..."):
+            with st.status("Executing RAG Pipeline...", expanded=True) as status:
+                st.write("🕵️‍♂️ **Step 1:** Analyzing user intent...")
                 try:
                     resp = httpx.post(f"{API_BASE}/agent/ask", json=payload, headers=USER_HEADERS, timeout=60.0)
                     if resp.status_code == 200:
                         data = resp.json()
+                        episodes = data.get("episodes_used", [])
+                        
+                        st.write("🧮 **Step 2:** Vectorizing intent & querying Endee VDB...")
+                        st.write("⏳ **Step 3:** Applying time-decay re-ranking constraints...")
+                        st.write(f"📅 **Step 4:** Grouping into {len(episodes)} coherent chronological episodes...")
+                        st.write("🧠 **Step 5:** Generating grounded LLM response...")
+                        
+                        status.update(label="Response Generated Successfully!", state="complete", expanded=False)
                         
                         # Response
-                        st.markdown("#### Response")
+                        st.markdown("#### Agent Response")
                         st.markdown(f'<div class="memory-card">{data["response"]}</div>', unsafe_allow_html=True)
                         
                         # Episodes
-                        episodes = data.get("episodes_used", [])
                         if episodes:
-                            st.markdown(f"#### Episodes Retrieved ({len(episodes)})")
+                            st.markdown(f"#### Memory Context Extracted ({len(episodes)} Episodes)")
                             for ep in episodes:
                                 with st.expander(f"📖 {ep['time_range']} — {len(ep['memories'])} memories"):
                                     for mem in ep["memories"]:
                                         tags_html = "".join([f'<span class="tag-badge">{t}</span>' for t in mem.get("tags", [])])
-                                        st.markdown(f'<div class="memory-card">{mem["text"]}<br>{tags_html}</div>', unsafe_allow_html=True)
+                                        st.markdown(f'<div class="memory-card">{mem["text"]}<br><br>{tags_html}</div>', unsafe_allow_html=True)
                     else:
+                        status.update(label="Query Failed", state="error", expanded=True)
                         st.error(f"Error {resp.status_code}: {resp.text[:300]}")
                 except Exception as e:
+                    status.update(label="Connection Error", state="error", expanded=True)
                     st.error(f"Connection error: {e}")
 
 with tab2:
@@ -192,13 +202,21 @@ with tab2:
                                 meta = r.get("metadata", {})
                                 sem = r.get("_semantic_score", 0)
                                 final = r.get("_final_score", 0)
+                                
+                                # Enhance badge visualization
+                                decay_pct = ((sem - final) / sem * 100) if sem > 0 else 0
+                                penalty_color = "#e74c3c" if decay_pct > 50 else "#f39c12" if decay_pct > 20 else "#2ecc71"
+                                
                                 tags_html = "".join([f'<span class="tag-badge">{t}</span>' for t in meta.get("tags", [])])
                                 st.markdown(f"""
                                 <div class="memory-card">
                                     <div>{meta.get('text', 'N/A')}</div>
+                                    <div style="margin-top:12px; font-size: 0.85rem; color: #a1a1aa;">
+                                        🕒 Timestamp: {meta.get('timestamp', 'N/A')}
+                                    </div>
                                     <div style="margin-top:8px">
-                                        <span class="score-badge">sim: {sem:.4f}</span>
-                                        <span class="score-badge">final: {final:.4f}</span>
+                                        <span class="score-badge" title="Raw Vector Cosine Similarity">🎯 Semantic: {sem:.4f}</span>
+                                        <span class="score-badge" style="background: {penalty_color}" title="Score after {{e^(-λ·days_old)}} reduction">⏳ Time-Decayed: {final:.4f} (-{decay_pct:.1f}%)</span>
                                         {tags_html}
                                     </div>
                                 </div>
